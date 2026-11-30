@@ -115,6 +115,7 @@ OVERSEERR_API_KEY=your-overseerr-api-key
 OVERSEERR_EMAIL=your-overseerr-admin-email
 OVERSEERR_PASSWORD=your-overseerr-admin-password
 OVERSEERR_ADMIN_EMAILS=your-admin-email-address-1,your-admin-email-address-2,...
+OVERSEERR_AUTOMATED_EMAILS=your-automated-requester-email,...  # optional, e.g. a bot that files requests
 
 # NTFY (optional — overrides the ntfy block in config.yaml)
 NTFY_ENABLED=true
@@ -132,6 +133,7 @@ deletion_threshold:
     users:
       admin: 365  # Retain admin-requested movies for a year
       user: 14    # Retain user-requested movies for two weeks
+      automated: 90  # Retain movies requested by an automated account for ~3 months
     rules:
       low_rated: 30  # Movies rated <= 1.5 stars: remove after 30 days
       mid: 90        # "Meh" movies rated between 1.5 and 2.5 stars: remove after 90 days
@@ -215,6 +217,7 @@ Otherwise it is assigned a retention window, measured from the last watch (or th
 | Rated ≤ 1.5 stars | `low_rated` — 30 days |
 | Rated between 1.5 and 2.5 stars | `mid` — 90 days |
 | Unrated, admin-requested (or no request record) | `admin` — 365 days |
+| Unrated, requested by an `OVERSEERR_AUTOMATED_EMAILS` account | `automated` — 90 days |
 | Unrated, user-requested | `user` — 14 days |
 
 Once you've rated a movie, your own rating decides its window — external ratings only ever *protect* a movie, never shorten its retention.

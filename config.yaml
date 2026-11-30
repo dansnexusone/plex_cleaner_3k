@@ -3,6 +3,7 @@ deletion_threshold:
     users:
       admin: 365 # One year threshold for movies added / requested by an Admin
       user: 14 # Two week threshold for movies added / requested by a User
+      automated: 90 # ~3 month threshold for movies requested by an automated account (OVERSEERR_AUTOMATED_EMAILS)
     rules:
       low_rated: 30 # 30 day threshold for movies rated <= 1.5 Stars
       mid: 90 # ~3 month threshold for "meh" movies rated between 1.5 and 2.5 Stars
