@@ -3,15 +3,13 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import fields
 from datetime import datetime, timedelta
-from typing import Any, Dict, List, Optional, Tuple
-
-from plexapi.exceptions import NotFound
-from plexapi.server import PlexServer
-from tqdm import tqdm
+from typing import Any
 
 from models.external_rating import ExternalRating
 from models.movie_info import MovieInfo
 from models.retention_decision import RetentionDecision, RetentionReason
+from plexapi.exceptions import NotFound
+from plexapi.server import PlexServer
 from services.audit import AuditLog
 from services.config import ConfigManager
 from services.ntfy import NtfyNotifier
@@ -19,6 +17,7 @@ from services.overseerr import OverseerrService
 from services.radarr import RadarrService
 from services.summary import SummaryWriter
 from services.tautulli import TautulliService
+from tqdm import tqdm
 
 logger = logging.getLogger(__name__)
 
@@ -110,7 +109,7 @@ class MovieCleaner:
             "trakt": None,
         }
 
-        for service in ratings.keys():
+        for service in ratings:
             ratings[service] = (
                 radarr_movie["ratings"]
                 .get(service.replace("_t", "T"), {})
@@ -153,7 +152,7 @@ class MovieCleaner:
         ]
         self.ntfy.notify(movies_to_delete, imminent, dry_run)
 
-    def _process_movies(self) -> List[MovieInfo]:
+    def _process_movies(self) -> list[MovieInfo]:
         """Process the list of Radarr movies in parallel."""
 
         # Partial function to avoid passing self and overseerr_requests repeatedly
@@ -175,8 +174,8 @@ class MovieCleaner:
         return [movie_info for movie_info in results if movie_info]
 
     def _process_single_movie(
-        self, movie_item: Tuple[str, List[dict]]
-    ) -> Optional[MovieInfo]:
+        self, movie_item: tuple[str, list[dict]]
+    ) -> MovieInfo | None:
         """Process a single movie and determine if it should be deleted.
 
         This method takes a movie item tuple containing the TMDb ID and movie data,
@@ -212,9 +211,7 @@ class MovieCleaner:
 
         return None
 
-    def _determine_average_external_rating(
-        self, movie_info: MovieInfo
-    ) -> Optional[float]:
+    def _determine_average_external_rating(self, movie_info: MovieInfo) -> float | None:
         """Determine the average external rating for a movie, or None if it has none."""
         ratings = [
             value
@@ -227,7 +224,7 @@ class MovieCleaner:
 
         return round(sum(ratings) / len(ratings), 1)
 
-    def _decision_inputs(self, movie_info: MovieInfo) -> Dict[str, Any]:
+    def _decision_inputs(self, movie_info: MovieInfo) -> dict[str, Any]:
         """Capture the signals that drive a retention decision, for auditing.
 
         Args:
@@ -237,10 +234,11 @@ class MovieCleaner:
             Dict[str, Any]: Snapshot of the rating, watch, and request signals.
         """
         requested_by = movie_info.requested_by
+        requester = requested_by.lower() if requested_by else None
         is_admin_request = (
-            not requested_by
-            or requested_by.lower() in self.config.overseerr.admin_emails
+            not requester or requester in self.config.overseerr.admin_emails
         )
+        is_automated_request = requester in self.config.overseerr.automated_emails
 
         return {
             "user_rating": movie_info.user_rating,
@@ -250,17 +248,19 @@ class MovieCleaner:
             "added_at": movie_info.added_at,
             "requested_by": requested_by,
             "is_admin_request": is_admin_request,
+            "is_automated_request": is_automated_request,
         }
 
     def _retention_window(
-        self, movie_info: MovieInfo, inputs: Dict[str, Any]
-    ) -> Tuple[RetentionReason, int]:
+        self, movie_info: MovieInfo, inputs: dict[str, Any]
+    ) -> tuple[RetentionReason, int]:
         """Determine the retention window for a non-protected movie.
 
         Once a user has rated a movie, their own rating decides retention; the
         external rating only ever protects (handled in _evaluate_retention) and
         never shortens the window. Unrated movies get a watch window based on
-        whether an admin or a regular user requested them.
+        whether an admin, an automated requester, or a regular user requested
+        them.
 
         Args:
             movie_info: MovieInfo object containing movie details
@@ -279,6 +279,8 @@ class MovieCleaner:
 
         if inputs["is_admin_request"]:
             return RetentionReason.UNRATED_ADMIN, days_threshold.admin
+        if inputs["is_automated_request"]:
+            return RetentionReason.UNRATED_AUTOMATED, days_threshold.automated
         return RetentionReason.UNRATED_USER, days_threshold.user
 
     def _evaluate_retention(self, movie_info: MovieInfo) -> RetentionDecision:
@@ -321,7 +323,7 @@ class MovieCleaner:
 
         return RetentionDecision(reason, expires_at, retention_days, inputs)
 
-    def _is_expired(self, expires_at: Optional[datetime]) -> bool:
+    def _is_expired(self, expires_at: datetime | None) -> bool:
         """
         Check if a movie has expired based on the expiry date.
 
@@ -333,7 +335,7 @@ class MovieCleaner:
         """
         return expires_at and datetime.now() >= expires_at
 
-    def _will_expire_soon(self, expires_at: Optional[datetime], days: int = 30) -> bool:
+    def _will_expire_soon(self, expires_at: datetime | None, days: int = 30) -> bool:
         """
         Check if a movie will expire within a specified number of days.
 
@@ -436,7 +438,7 @@ class MovieCleaner:
         for movie_info in self.upcoming_movies:
             self.audit.record_expiring(movie_info, movie_info.decision)
 
-    def _delete_movies(self, movies: List[MovieInfo], dry_run: bool = False) -> int:
+    def _delete_movies(self, movies: list[MovieInfo], dry_run: bool = False) -> int:
         """Delete movies from all configured Radarr instances and audit each deletion.
 
         For each movie this looks up its per-instance entries in combined_movies, logs the
@@ -482,7 +484,7 @@ class MovieCleaner:
 
         return total_freed
 
-    def _log_statistics(self, deleted: List[MovieInfo], total: int) -> None:
+    def _log_statistics(self, deleted: list[MovieInfo], total: int) -> None:
         """
         Log summary statistics of the cleanup operation.
 

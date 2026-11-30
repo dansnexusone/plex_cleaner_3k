@@ -3,7 +3,6 @@ from pathlib import Path
 
 import yaml
 from dotenv import load_dotenv
-
 from models.config import (
     AuditConfig,
     Config,
@@ -23,6 +22,26 @@ def _env_flag(name: str, default: bool) -> bool:
     if value is None:
         return default
     return value.strip().lower() in ("1", "true", "yes", "on")
+
+
+def _email_list(value: str | list[str] | None) -> list[str]:
+    """Normalize a comma-separated string or list of emails to lowercase entries.
+
+    Env vars arrive as one comma-separated string; matching against that raw
+    string would be a substring test, so "n@x.com" would count as "dan@x.com".
+
+    Args:
+        value: Comma-separated emails, a list of emails, or None.
+
+    Returns:
+        list[str]: Stripped, lowercased, non-empty emails.
+    """
+    if not value:
+        return []
+
+    emails = value.split(",") if isinstance(value, str) else value
+
+    return [email.strip().lower() for email in emails if email.strip()]
 
 
 class ConfigManager:
@@ -100,13 +119,20 @@ class ConfigManager:
             fields = {
                 "plex": ["url", "token"],
                 "tautulli": ["url", "api_key"],
-                "overseerr": ["url", "api_key", "email", "password", "admin_emails"],
+                "overseerr": [
+                    "url",
+                    "api_key",
+                    "email",
+                    "password",
+                    "admin_emails",
+                    "automated_emails",
+                ],
             }
 
             for arr_instance in self._find_arr_instances():
                 fields[arr_instance] = ["url", "api_key"]
 
-            for key in fields.keys():
+            for key in fields:
                 for field in fields[key]:
                     if var := os.environ.get(f"{key.upper()}_{field.upper()}"):
                         data.setdefault(key, {})
@@ -135,13 +161,19 @@ class ConfigManager:
                 api_key=data["overseerr"]["api_key"],
                 email=data["overseerr"]["email"],
                 password=data["overseerr"]["password"],
-                admin_emails=data["overseerr"]["admin_emails"],
+                admin_emails=_email_list(data["overseerr"]["admin_emails"]),
+                automated_emails=_email_list(
+                    data["overseerr"].get("automated_emails", [])
+                ),
             ),
             days_threshold=DaysThreshold(
                 admin=data["deletion_threshold"]["days"]["users"]["admin"],
                 user=data["deletion_threshold"]["days"]["users"]["user"],
                 low_rating=data["deletion_threshold"]["days"]["rules"]["low_rated"],
                 mid=data["deletion_threshold"]["days"]["rules"].get("mid", 90),
+                automated=data["deletion_threshold"]["days"]["users"].get(
+                    "automated", 90
+                ),
             ),
             rating_threshold=RatingThreshold(
                 admin=data["deletion_threshold"]["rating"]["users"]["admin"],

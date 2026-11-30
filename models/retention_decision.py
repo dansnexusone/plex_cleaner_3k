@@ -13,6 +13,7 @@ class RetentionReason(str, Enum):
     LOW_USER_RATING = "low_user_rating"
     MEH_USER_RATING = "meh_user_rating"
     UNRATED_ADMIN = "unrated_admin"
+    UNRATED_AUTOMATED = "unrated_automated"
     UNRATED_USER = "unrated_user"
 
 

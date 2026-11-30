@@ -33,6 +33,7 @@ class DaysThreshold:
     user: int
     low_rating: int
     mid: int
+    automated: int = 90
 
 
 @dataclass
@@ -50,6 +51,7 @@ class OverseerrConfig:
     email: str
     password: str
     admin_emails: list[str] = field(default_factory=list)
+    automated_emails: list[str] = field(default_factory=list)
 
 
 @dataclass
